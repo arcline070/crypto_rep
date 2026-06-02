@@ -13,6 +13,7 @@ from .auth import (
     set_signature_algorithm,
     supported_algorithms,
     timestamp,
+    update_algorithm,
 )
 from .signing import (
     add_document_version,
@@ -45,6 +46,7 @@ __all__ = [
     "set_signature_algorithm",
     "supported_algorithms",
     "timestamp",
+    "update_algorithm",
     # Signing
     "sign",
     "sign_document",

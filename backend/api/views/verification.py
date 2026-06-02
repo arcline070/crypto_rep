@@ -173,9 +173,11 @@ def verify_document(request):
 
         if ok:
             # Signature verification passed → return valid response with chain status
-            payload_data = package.get("data")
-            if payload_data is None:
-                payload_data = {}
+            try:
+                original_text = details["document_bytes"].decode("utf-8")
+            except Exception:
+                original_text = ""
+                
             verification_details = _build_verification_details(package)
             return Response(
                 {
@@ -183,7 +185,7 @@ def verify_document(request):
                     "message": "Document Integrity Verified",
                     "algorithm_used": details.get("signature_algorithm", ""),
                     "verification_details": verification_details,
-                    "original_data": json.dumps(payload_data),
+                    "original_data": original_text,
                     "chain_verification": chain_verification,
                 }
             )
@@ -230,6 +232,12 @@ def verify_document(request):
         # Compare uploaded data against trusted backend-stored original bytes
         artifact = version.artifact
         trusted_bytes = bytes(artifact.original_bytes)
+        
+        try:
+            original_payload = json.loads(trusted_bytes.decode('utf-8'))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            original_payload = {}
+            
         uploaded_b64 = (
             str(package.get("original_data") or "").strip()
             or str(package.get("signed_data") or "").strip()
@@ -237,27 +245,21 @@ def verify_document(request):
         )
         try:
             uploaded_bytes = base64.b64decode(uploaded_b64, validate=True) if uploaded_b64 else b""
+            submitted_payload = json.loads(uploaded_bytes.decode('utf-8'))
         except Exception:
-            uploaded_bytes = b""
+            submitted_payload = {}
 
-        filename_for_diff = str(package.get("document_name") or artifact.original_filename or "")
-        tamper_report, err_msg = _localize_tamper(trusted_bytes, uploaded_bytes, filename_for_diff)
-
-        if tamper_report is None:
-            tamper_report = {"added": [], "deleted": [], "modified": []}
-            note = err_msg or "Signature mismatch detected."
-        else:
-            note = ""
+        from ..utils.diff_engine import localize_tampering
+        tamper_report = localize_tampering(original_payload, submitted_payload)
 
         return Response(
             {
                 "status": "tampered",
-                "message": "Document modified",
+                "message": "Signature verification failed. Data modifications detected.",
                 "tamper_report": tamper_report,
-                "note": note,
-                "algorithm_used": package.get("signature_algorithm", ""),
                 "chain_verification": chain_verification,
-            }
+            },
+            status=status.HTTP_409_CONFLICT
         )
 
     except Exception as e:

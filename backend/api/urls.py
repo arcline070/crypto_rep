@@ -7,6 +7,7 @@ urlpatterns = [
     path("login", views.login_view, name="login"),
     path("logout", views.logout_view, name="logout"),
     path("my-public-key", views.my_public_key, name="my_public_key"),
+    path("profile/algorithm", views.update_algorithm, name="update_algorithm"),
     path("set-signature-algorithm", views.set_signature_algorithm, name="set_signature_algorithm"),
     path("supported-algorithms", views.supported_algorithms, name="supported_algorithms"),
     path("timestamp", views.timestamp, name="timestamp"),

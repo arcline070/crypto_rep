@@ -23,6 +23,26 @@
         <span *ngIf="!verifyLoading()">🔍</span>
         {{ verifyLoading() ? 'Verifying…' : 'Verify Document' }}
       </button>
+
+      <button type="button" class="btn btn-secondary btn-lg btn-hacker" *ngIf="signedPackageFile && !isSimulatorOpen" (click)="openSimulator()">
+        🕵️ Open Tamper Simulator
+      </button>
+    </div>
+
+    <!-- Simulator UI -->
+    <div class="simulator-panel" *ngIf="isSimulatorOpen">
+      <div class="simulator-header">
+        <h3><span class="hacker-icon">⚠️</span> Intercept Terminal</h3>
+        <p>Edit the raw JSON below. The app will securely re-encode to Base64 and trigger the tamper engine.</p>
+      </div>
+      <div class="banner banner-error" *ngIf="simulatorError">
+        {{ simulatorError }}
+      </div>
+      <textarea class="simulator-textarea" [(ngModel)]="simulatorText"></textarea>
+      <div class="simulator-actions">
+        <button type="button" class="btn btn-danger" (click)="simulateTampering()">💥 Simulate Tampering & Verify</button>
+        <button type="button" class="btn btn-secondary" (click)="closeSimulator()">Cancel</button>
+      </div>
     </div>
 
     <div class="banner banner-error" *ngIf="verifyError()" id="verify-error">
@@ -87,41 +107,44 @@
       </div>
     </div>
 
-    <div class="result-section" *ngIf="verifyDetails()?.status === 'tampered'" id="tamper-report">
-      <div class="banner banner-error">
-        <span>❌ Signature Invalid &nbsp; ⚠ Document Tampered</span>
-      </div>
-      <div class="detail-card" *ngIf="verifyDetails() as d">
-        <h3 class="detail-title">Tamper Analysis Report</h3>
-
-        <div class="detail-item full-width" *ngIf="d.tamper_report?.added?.length">
-          <span class="detail-label">Added Content</span>
-          <div class="diff-box diff-added">
-            <div class="diff-line" *ngFor="let x of d.tamper_report?.added">+ {{ x }}</div>
-          </div>
+    <div *ngIf="tamperReport" class="tamper-alert-panel" id="tamper-report">
+      <h2>⚠️ {{ verifyError() }}</h2>
+      
+      <div class="diff-container">
+        
+        <!-- Added Fields -->
+        <div class="diff-section" *ngIf="objectKeys(tamperReport.added).length > 0">
+          <h3>Items Added</h3>
+          <ul>
+            <li *ngFor="let key of objectKeys(tamperReport.added)" class="diff-item added">
+              <strong>{{ key }}:</strong> {{ tamperReport.added[key] | json }}
+            </li>
+          </ul>
         </div>
 
-        <div class="detail-item full-width" *ngIf="d.tamper_report?.deleted?.length">
-          <span class="detail-label">Deleted Content</span>
-          <div class="diff-box diff-deleted">
-            <div class="diff-line" *ngFor="let x of d.tamper_report?.deleted">- {{ x }}</div>
-          </div>
+        <!-- Deleted Fields -->
+        <div class="diff-section" *ngIf="objectKeys(tamperReport.deleted).length > 0">
+          <h3>Items Deleted</h3>
+          <ul>
+            <li *ngFor="let key of objectKeys(tamperReport.deleted)" class="diff-item deleted">
+              <strong>{{ key }}:</strong> <del>{{ tamperReport.deleted[key] | json }}</del>
+            </li>
+          </ul>
         </div>
 
-        <div class="detail-item full-width" *ngIf="d.tamper_report?.modified?.length">
-          <span class="detail-label">Modified Content</span>
-          <div class="diff-box diff-modified">
-            <div class="diff-line" *ngFor="let m of d.tamper_report?.modified">
-              <div class="mono">Old: {{ m.from }}</div>
-              <div class="mono">New: {{ m.to }}</div>
-              <div class="diff-sep"></div>
-            </div>
-          </div>
+        <!-- Modified Fields -->
+        <div class="diff-section" *ngIf="objectKeys(tamperReport.modified).length > 0">
+          <h3>Items Modified</h3>
+          <ul>
+            <li *ngFor="let key of objectKeys(tamperReport.modified)" class="diff-item modified">
+              <strong>Field [{{ key }}]:</strong> 
+              <span class="old-val">{{ tamperReport.modified[key].old | json }}</span> 
+              ➔ 
+              <span class="new-val">{{ tamperReport.modified[key].new | json }}</span>
+            </li>
+          </ul>
         </div>
 
-        <p class="page-subtitle" *ngIf="!d.tamper_report?.added?.length && !d.tamper_report?.deleted?.length && !d.tamper_report?.modified?.length">
-          {{ d.note || 'Signature mismatch detected.' }}
-        </p>
       </div>
     </div>
   </section>

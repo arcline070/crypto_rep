@@ -35,6 +35,11 @@ export class SignComponent implements OnInit {
   supportedAlgorithms = signal<SupportedAlgorithm[]>([]);
   selectedAlgorithm = signal<'RSA-SHA256' | 'ECDSA-P256-SHA256'>('RSA-SHA256');
   algoLoading = signal(false);
+  
+  // New toggles
+  activeAlgorithm = signal<string>('RSA-SHA256');
+  isUpdatingAlgorithm = signal(false);
+  toastMessage = signal<string | null>(null);
 
   /** Holds the signed package Blob for download */
   private signedPackageBlob = signal<Blob | null>(null);
@@ -58,6 +63,34 @@ export class SignComponent implements OnInit {
     });
   }
 
+  onAlgorithmChange(newAlgorithm: string): void {
+    if (this.activeAlgorithm() === newAlgorithm) return;
+    
+    this.isUpdatingAlgorithm.set(true);
+    
+    this.api.updateAlgorithm(newAlgorithm).subscribe({
+      next: (response) => {
+        this.activeAlgorithm.set(response.algorithm);
+        this.showToast(`Successfully switched to ${this.activeAlgorithm()}`);
+        this.isUpdatingAlgorithm.set(false);
+      },
+      error: (err) => {
+        console.error('Failed to update algorithm', err);
+        this.showToast('Failed to change algorithm. Please try again.');
+        this.isUpdatingAlgorithm.set(false);
+        
+        const current = this.activeAlgorithm();
+        this.activeAlgorithm.set(''); 
+        setTimeout(() => this.activeAlgorithm.set(current));
+      }
+    });
+  }
+
+  showToast(message: string): void {
+    this.toastMessage.set(message);
+    setTimeout(() => this.toastMessage.set(null), 3000);
+  }
+
   /* ── File selection ────────────────────────────── */
   onFileChange(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -75,46 +108,6 @@ export class SignComponent implements OnInit {
 
   /* ── Sign action ───────────────────────────────── */
   signDocument(): void {
-    // Open algorithm picker first
-    this.openAlgorithmModal();
-  }
-
-  private openAlgorithmModal(): void {
-    this.error.set(null);
-    this.signSuccess.set(false);
-    this.signedPackageBlob.set(null);
-    this.revokeUrl();
-
-    // Default selection to current session algo
-    this.selectedAlgorithm.set(this.auth.signatureAlgorithm());
-
-    this.algorithmModalOpen.set(true);
-    if (this.supportedAlgorithms().length === 0) {
-      this.algoLoading.set(true);
-      this.api
-        .supportedAlgorithms()
-        .pipe(finalize(() => this.algoLoading.set(false)))
-        .subscribe({
-          next: (res) => {
-            const list = Array.isArray(res.algorithms) ? res.algorithms : [];
-            this.supportedAlgorithms.set(list);
-          },
-          error: () => {
-            // fallback to defaults
-            this.supportedAlgorithms.set([
-              { id: 'RSA-SHA256', label: 'RSA-SHA256' },
-              { id: 'ECDSA-P256-SHA256', label: 'ECDSA-P256-SHA256' },
-            ]);
-          },
-        });
-    }
-  }
-
-  closeAlgorithmModal(): void {
-    this.algorithmModalOpen.set(false);
-  }
-
-  confirmAlgorithmAndSign(): void {
     this.error.set(null);
     this.signSuccess.set(false);
     this.signedPackageBlob.set(null);
@@ -129,26 +122,17 @@ export class SignComponent implements OnInit {
       formData.append('data', this.textData);
     }
 
-
-
-
-    const desired = this.selectedAlgorithm();
-    const current = this.auth.signatureAlgorithm();
-
-    const doSign = () => {
-      this.api
-        .signDocumentRaw(formData)
-        .pipe(finalize(() => this.loading.set(false)))
-        .subscribe({
-          next: (blob) => {
-            this.signedPackageBlob.set(blob);
-            const url = URL.createObjectURL(blob);
-            this.signedPackageUrl.set(url);
-            this.signSuccess.set(true);
-            this.closeAlgorithmModal();
-          },
-          error: (e) => {
-          // When responseType is 'blob', error body is a Blob — read it as text
+    this.api
+      .signDocumentRaw(formData)
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.signedPackageBlob.set(blob);
+          const url = URL.createObjectURL(blob);
+          this.signedPackageUrl.set(url);
+          this.signSuccess.set(true);
+        },
+        error: (e) => {
           if (e?.error instanceof Blob) {
             const reader = new FileReader();
             reader.onload = () => {
@@ -169,26 +153,8 @@ export class SignComponent implements OnInit {
               'Signing failed.';
             this.error.set(String(msg));
           }
-          },
-        });
-    };
-
-    if (desired !== current) {
-      this.api
-        .setSignatureAlgorithm(desired)
-        .subscribe({
-          next: () => {
-            this.auth.signatureAlgorithm.set(desired);
-            doSign();
-          },
-          error: () => {
-            this.loading.set(false);
-            this.error.set('Could not switch algorithm. Please try again.');
-          },
-        });
-    } else {
-      doSign();
-    }
+        },
+      });
   }
 
   downloadSignedDocument(): void {
